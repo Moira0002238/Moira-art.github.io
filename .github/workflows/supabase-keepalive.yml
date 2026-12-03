@@ -1,0 +1,26 @@
+# 冒險手札：定期連一下 Supabase，避免免費專案 7 天沒動靜被自動暫停
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 2 */3 * *"   # 每 3 天一次（台灣時間上午 10:17 左右）
+  workflow_dispatch:          # 也可以在 Actions 頁面手動按 Run
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Supabase
+        env:
+          SB_URL: https://kwzwjgdpcrhoadlzzmln.supabase.co
+          SB_KEY: sb_publishable_Zl1r9t-66zf7Dx4Glr2ztg_3ImuazRL
+        run: |
+          code=$(curl -s -o /tmp/out.txt -w "%{http_code}" \
+            "$SB_URL/rest/v1/yiyiyi_data?select=user_id&limit=1" \
+            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY")
+          echo "HTTP $code"
+          cat /tmp/out.txt; echo
+          if [ "$code" -ge 400 ]; then
+            echo "::error::Supabase 回應 $code，專案可能已被暫停，請到 Supabase 後台按 Restore"
+            exit 1
+          fi
