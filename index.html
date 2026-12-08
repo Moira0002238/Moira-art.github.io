@@ -407,8 +407,10 @@ try{return keep(await api("/auth/v1/token?grant_type=refresh_token",{method:"POS
 const msg=e=>{const m=String(e&&e.message||"");if(/invalid login/i.test(m))return"Email 或密碼錯誤";if(/not confirmed/i.test(m))return"這個 Email 還沒完成信箱確認";if(/already registered|already exists/i.test(m))return"這個 Email 已經註冊過，請直接登入";
 if(/password/i.test(m)&&/6|short|weak/i.test(m))return"密碼太短或太簡單，請換一組";if(e&&(e.code=="42P01"||e.code=="PGRST205"||/does not exist|schema cache/i.test(m)))return"雲端資料表還沒建立";if(/fetch|network|load failed/i.test(m))return"連不上網路，稍後會自動再試";return"發生錯誤："+m};
 const loc=()=>({tasks:T,notes:N,events:EV,ach:AC,food:FD,ord:1});
-const ids=b=>{const o={};for(const k in KS)o[k]=(b[k]||[]).map(x=>x.id);return o};
-function merge(L,R,tb){const o={};for(const k in KS){const a=(L[k]||[]).filter(x=>x&&!tb[x.id]),seen=new Set(a.map(x=>x.id)),b=(R[k]||[]).filter(x=>x&&!tb[x.id]&&!seen.has(x.id));o[k]=k=="tasks"?b.concat(a):a.concat(b)}
+const hs=x=>{const s=JSON.stringify(x);let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h.toString(36)};
+const ids=b=>{const o={};for(const k in KS){o[k]={};(b[k]||[]).forEach(x=>{if(x&&x.id!=null)o[k][x.id]=hs(x)})}return o};
+const sid=v=>Array.isArray(v)?v:Object.keys(v||{});
+function merge(L,R,tb,sn){const o={};for(const k in KS){const rm={},hk=sn&&sn[k]&&!Array.isArray(sn[k])?sn[k]:null;(R[k]||[]).forEach(x=>{if(x)rm[x.id]=x});const a=(L[k]||[]).filter(x=>x&&!tb[x.id]).map(x=>{const r=rm[x.id];return r&&hk&&hk[x.id]!==undefined&&hk[x.id]===hs(x)?r:x}),seen=new Set(a.map(x=>x.id)),b=(R[k]||[]).filter(x=>x&&!tb[x.id]&&!seen.has(x.id));o[k]=k=="tasks"?b.concat(a):a.concat(b)}
 const by={};o.food=o.food.filter(d=>{const f=by[d.date];if(!f){by[d.date]=d;return true}const s=new Set(f.items.map(i=>i.id));f.items=f.items.concat((d.items||[]).filter(i=>!s.has(i.id)));return false});o.ord=1;return o}
 function apply(B){ORD(B);SUP=true;try{T=B.tasks||[];N=B.notes||[];EV=B.events||[];AC=B.ach||[];FD=B.food||[];save();saveN();saveE();saveA();saveF()}finally{SUP=false}draw()}
 const busy=()=>{const a=document.activeElement;return !!DG||MO||["tn","edit","fe","the"].includes(view)||!!(a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable))};
@@ -416,14 +418,14 @@ function sched(d){clearTimeout(TM);TM=setTimeout(()=>sync(),d||1500)}
 async function sync(){if(BUSY){AGAIN=true;return}if(!ses()||navigator.onLine===false)return;BUSY=true;const e0=EDIT;
 try{const s=await tok();if(!s)return;const H={Authorization:"Bearer "+s.a};
 const rows=await api("/rest/v1/yiyiyi_data?select=data&user_id=eq."+s.id,{headers:H}),R=rows&&rows[0]?rows[0].data:null,m=meta(),now=Date.now();
-if(m.snap){const L=loc();for(const k in KS){const c=new Set((L[k]||[]).map(x=>x.id));(m.snap[k]||[]).forEach(i=>{if(!c.has(i)&&!m.tomb[i])m.tomb[i]=now})}}
+if(m.snap){const L=loc();for(const k in KS){const c=new Set((L[k]||[]).map(x=>x.id));sid(m.snap[k]).forEach(i=>{if(!c.has(i)&&!m.tomb[i])m.tomb[i]=now})}}
 const tb=Object.assign({},R&&R.del||{},m.tomb);for(const i in tb)if(now-tb[i]>864e5*90)delete tb[i];
 let out=null;
 if(!R||!R.rev)out=loc();
 else if(R.rev===m.rev){if(m.dirty)out=loc()}
 else{if(busy()){PEND=true;return}
 if(!m.dirty){apply(R);m.rev=R.rev;m.snap=ids(R);m.tomb=tb;m.dirty=EDIT!==e0;m.at=now;sm(m);PEND=false;return}
-out=merge(loc(),R,tb);apply(out)}
+out=merge(loc(),R,tb,m.snap);apply(out)}
 if(out){const rev=now.toString(36)+Math.random().toString(36).slice(2,7),data=Object.assign({},out,{rev,del:tb}),body={user_id:s.id,data,updated_at:new Date(now).toISOString()};
 if(R){const r=await api("/rest/v1/yiyiyi_data?user_id=eq."+s.id+"&data->>rev=eq."+encodeURIComponent(R.rev),{method:"PATCH",headers:Object.assign({Prefer:"return=representation"},H),body:JSON.stringify({data,updated_at:body.updated_at})});if(!r||!r.length){AGAIN=true;return}}
 else{try{await api("/rest/v1/yiyiyi_data",{method:"POST",headers:Object.assign({Prefer:"return=minimal"},H),body:JSON.stringify(body)})}catch(e){if(e.status==409){AGAIN=true;return}throw e}}
